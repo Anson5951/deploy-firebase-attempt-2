@@ -1,0 +1,17 @@
+{
+  "name": "yeah-share",
+  "main": "index.mjs",
+  "compatibility_date": "2026-11-27",
+  "preview_urls": false,
+  "vars": {
+    "FIREBASE_PROJECT_ID": "test-for-firebase-845ca",
+    "SITE_ORIGINS": "https://test-for-firebase-845ca.web.app,https://test-for-firebase-845ca.firebaseapp.com"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "yeah-share",
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ]
+}

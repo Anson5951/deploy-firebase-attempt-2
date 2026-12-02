@@ -1,3 +1,4 @@
+<ng-container *ngIf="showSiteLinks | async">
 <div class="quickLink"><a href="/">home</a></div>
 <!-- <div class="quickLink"><a href="/lofi">lofi</a></div> -->
 <!-- <div class="quickLink"><a href="/animate">animate</a></div> -->
@@ -5,4 +6,6 @@
 <!-- <div class="quickLink"><a href="/novel">novel</a></div> -->
 <!-- <div class="quickLink"><a href="/ableton">ableton</a></div> -->
 <div class="quickLink"><a href="/lyrics">練歌</a></div>
+<div class="quickLink ceremony-entry"><a routerLink="/ceremony-control/prep">事前準備</a><a routerLink="/ceremony-control/live">事中調度</a></div>
+</ng-container>
 <router-outlet></router-outlet>

@@ -1,0 +1,7 @@
+<div class="picker" (click)="place($event)" aria-label="人員站位設定畫面">
+  <app-ceremony-venue-landmarks *ngIf="location === '會場'"></app-ceremony-venue-landmarks>
+  <span class="front" *ngIf="location !== '會場'">前方</span>
+  <div class="surface" #surface>
+    <button type="button" class="dot" [class.automatic]="positionX === null" [class.dragging]="drag?.moved" [style.left.%]="drag?.x ?? positionX ?? 50" [style.top.%]="drag?.y ?? positionY ?? 50" [attr.aria-label]="name + '，拖曳或用方向鍵指定站位'" (click)="$event.stopPropagation()" (pointerdown)="start($event)" (pointermove)="move($event)" (pointerup)="end($event)" (pointercancel)="end($event, true)" (lostpointercapture)="end($event, true)" (keydown)="key($event)">{{ name || '人員' }}</button>
+  </div>
+</div>

@@ -1,0 +1,244 @@
+<main class="cc">
+  <header class="topbar">
+    <div><h1>交接典禮場控</h1><p>個人工作台</p></div>
+    <span class="mode-label">{{ mode === 'prep' ? '事前準備' : '事中調度' }}</span>
+  </header>
+
+  <div class="sync-bar" *ngIf="cloudSync">
+    <span role="status">{{ syncMessage || '正在連線…' }}</span>
+    <button type="button" *ngIf="canRetrySync" (click)="retrySync()">重試同步</button>
+    <button type="button" *ngIf="accountCode" (click)="openAccountPanel()">帳號代碼</button>
+  </div>
+
+  <div class="notice" *ngIf="notice" role="status">{{ notice }} <button type="button" (click)="notice = ''" aria-label="關閉提示">×</button></div>
+
+  <section class="access-card" *ngIf="cloudSync && syncState === 'account'">
+    <h2>選擇場控帳號</h2><p>新帳號會帶入 30 位人員、分組及「會場、二次會」。各裝置貼上同一代碼，人員動向、站位與流程會即時同步。</p>
+    <button class="primary wide-action" type="button" [disabled]="!currentUser" (click)="createAccount()">建立新帳號代碼</button>
+    <label>已有代碼<input type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" [(ngModel)]="accountInput" placeholder="貼上帳號代碼"></label>
+    <button class="wide-action" type="button" [disabled]="!currentUser" (click)="joinAccount()">開啟這份場控資料</button>
+    <small>知道代碼的人可以查看與修改資料，請只分享給需要操作的人。</small>
+  </section>
+
+  <section class="access-card" *ngIf="cloudSync && syncState === 'migrate'">
+    <h2>上傳這台裝置的舊資料</h2><p>目前雲端尚無場控資料。確認後才會將此瀏覽器原有資料上傳。</p>
+    <div class="access-actions"><button class="primary" type="button" (click)="uploadLegacy()">上傳舊資料</button><button type="button" (click)="startDefault()">使用預設名單</button><button type="button" (click)="exportLegacy()">先匯出備份</button></div>
+  </section>
+
+  <section class="access-card" *ngIf="cloudSync && syncState === 'error'"><h2>暫時無法使用雲端資料</h2><p>{{ syncMessage }}</p><button type="button" (click)="exportLegacy()" *ngIf="legacyData">匯出本機舊資料</button></section>
+
+  <section class="access-card" *ngIf="cloudSync && syncState === 'loading'"><p>{{ syncMessage || '正在載入場控資料…' }}</p></section>
+
+  <div class="legacy-banner" *ngIf="cloudSync && syncState === 'ready' && mode === 'prep' && legacyDiffers"><span>這台裝置另有舊資料。</span><button type="button" (click)="exportLegacy()">匯出舊資料</button><button type="button" (click)="uploadLegacy()">以舊資料覆蓋雲端</button></div>
+
+  <section *ngIf="syncState === 'ready'">
+    <div class="attendance-summary" *ngIf="mode === 'live'" aria-label="現場點名">
+      <div><strong>未到 {{ participantSummary(absentPeople) }}</strong><span class="secondary">已啟用 {{ participantSummary(checkedInPeople) }}</span></div>
+      <button class="primary" type="button" (click)="focusRollCall()" [disabled]="!absentPeople.length">點名未到</button>
+    </div>
+    <div class="schedule-toolbar"><button type="button" *ngIf="mode === 'live'" (click)="focusLiveControls()">快速調度</button><button type="button" *ngIf="mode === 'prep'" (click)="openEditor('phases')">設定流程階段</button><button type="button" (click)="openDelegation()">＋ 團體</button><button type="button" (click)="addAfterparty()">＋ {{ nextPartyName }}</button></div><app-ceremony-movement-preview [data]="data" [mode]="mode" (markerMoved)="moveMarker($event)" (personTapped)="focusPerson($event)"></app-ceremony-movement-preview>
+  </section>
+
+  <section *ngIf="syncState === 'ready' && mode === 'prep'" aria-label="事前準備">
+    <div class="summary">
+      <div><small>人員與團體</small><strong>{{ participantSummary(data.people) }}</strong></div>
+      <div><small>待確認聯絡</small><strong>{{ outstandingCount }}</strong></div>
+      <div><small>逾期追蹤</small><strong>{{ overdueCount }}</strong></div>
+      <div><small>人員流程</small><strong>{{ data.stages.length }}</strong></div>
+    </div>
+
+    <nav class="subnav" aria-label="事前資料">
+      <button type="button" [class.active]="prepTab === 'people'" (click)="prepTab = 'people'">人員／團體名單</button>
+      <button type="button" [class.active]="prepTab === 'groups'" (click)="prepTab = 'groups'">小組分配</button>
+      <button type="button" [class.active]="prepTab === 'stages'" (click)="prepTab = 'stages'">人員流程</button>
+      <button type="button" [class.active]="prepTab === 'contacts'" (click)="prepTab = 'contacts'">聯絡事項</button>
+      <button type="button" [class.active]="prepTab === 'locations'" (click)="prepTab = 'locations'">常用地點</button>
+    </nav>
+
+    <section *ngIf="prepTab === 'contacts'" class="section">
+      <div class="section-head"><div><h2>人・地・物聯絡</h2><p>一件需要確認的事，建立一筆紀錄。</p></div><button class="primary" type="button" (click)="openEditor('contact')">＋ 新增</button></div>
+      <div class="filters"><select aria-label="聯絡類別" [(ngModel)]="contactCategory"><option value="全部">全部</option><option *ngFor="let category of categories" [value]="category">{{ category }}</option></select><input aria-label="搜尋聯絡事項" [(ngModel)]="contactSearch" placeholder="搜尋項目或聯絡對象"></div>
+      <div class="card-list" *ngIf="filteredContacts.length; else emptyContacts">
+        <article class="card" *ngFor="let c of filteredContacts; trackBy: trackById">
+          <div class="card-top"><div class="title-row"><span class="badge">{{ c.category }}</span><h3>{{ c.title }}</h3></div><span class="badge" [ngClass]="statusClass(c.status)">{{ c.status }}</span></div>
+          <p class="key-detail">{{ c.question || '尚未填寫待確認事項' }}</p>
+          <div class="details"><div><span>聯絡對象</span><b>{{ c.contactName || '—' }}</b></div><div><span>追蹤日期</span><b [class.overdue]="c.status !== '已確認' && c.due && c.due < today()">{{ c.due || '—' }}</b></div><div><span>關聯流程</span><b>{{ stageName(c.stageId) }}</b></div></div>
+          <p class="secondary" *ngIf="c.result">結果：{{ c.result }}</p>
+          <div class="card-actions"><a *ngIf="c.contactInfo && isPhone(c.contactInfo)" [href]="phoneHref(c.contactInfo)">撥打 {{ c.contactInfo }}</a><span *ngIf="c.contactInfo && !isPhone(c.contactInfo)">{{ c.contactInfo }}</span><button type="button" (click)="openEditor('contact', c.id)">編輯</button><button type="button" class="danger" (click)="deleteItem('contact', c.id)">刪除</button></div>
+        </article>
+      </div>
+      <ng-template #emptyContacts><div class="empty">尚無符合的聯絡事項。按「新增」開始。</div></ng-template>
+    </section>
+
+    <section *ngIf="prepTab === 'people'" class="section">
+      <div class="section-head"><div><h2>人員／團體名單</h2><p>可新增個人或團體，亦可批次貼上名單。</p></div><button class="primary" type="button" (click)="openEditor('person')">＋ 新增</button></div>
+      <div class="filters"><input aria-label="搜尋人員" [(ngModel)]="peopleSearch" placeholder="搜尋姓名、職務、分會"><button type="button" class="secondary-button" (click)="openEditor('bulk')">批次加入</button></div>
+      <div class="card-list" *ngIf="filteredPeople.length; else emptyPeople">
+        <article class="card" *ngFor="let p of filteredPeople; trackBy: trackById">
+          <div class="card-top"><div><h3>{{ p.name }} <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span></h3><p class="secondary">{{ p.kind === 'delegation' ? '團體調度' : (p.role || '未填職務') }} · {{ p.group || '未分組' }}<span *ngIf="p.branch"> · {{ p.branch }}</span></p></div><span class="badge" [ngClass]="statusClass(p.status)">{{ p.status }}</span></div>
+          <div class="details"><div><span>最後確認位置</span><b>{{ personLocation(p) }}</b></div><div><span>更新時間</span><b>{{ shortTime(p.updatedAt) }}</b></div></div>
+          <div class="card-actions"><a *ngIf="p.phone" [href]="phoneHref(p.phone)">撥打 {{ p.phone }}</a><button type="button" (click)="openPersonStage(p.id)">＋ 流程</button><button type="button" (click)="openEditor('person', p.id)">編輯</button><button type="button" class="danger" (click)="deleteItem('person', p.id)">刪除</button></div>
+        </article>
+      </div>
+      <ng-template #emptyPeople><div class="empty">名單尚未建立。可逐筆新增或批次貼上。</div></ng-template>
+    </section>
+
+    <section *ngIf="prepTab === 'groups'" class="section">
+      <div class="section-head"><div><h2>小組分配與流程</h2><p>設定一次，全組自動帶入；新加入或換組的成員也會套用。</p></div></div>
+      <div class="filters"><input aria-label="搜尋分組人員" [(ngModel)]="groupSearch" placeholder="搜尋姓名、組別或職務"></div>
+      <div class="card-list">
+        <article class="card" *ngFor="let group of prepGroups; trackBy: trackByGroup">
+          <div class="card-top"><h3>{{ group.name || '統籌／未分組' }}</h3><span class="badge">{{ participantSummary(group.people) }}</span></div>
+          <button *ngIf="group.name" class="wide-action primary" type="button" [attr.aria-label]="group.name + '新增小組流程'" (click)="openGroupFlow(group.name)">＋ 小組流程</button>
+          <div class="personal-schedules" *ngIf="group.name">
+            <div class="schedule-item" *ngFor="let flow of groupFlows(group.name); trackBy: trackById">
+              <div class="schedule-plan"><strong>{{ phaseLabel(flow.phase) }}</strong><span>{{ flow.location }}</span></div>
+              <p *ngIf="flow.time">{{ flow.time }}</p><p *ngIf="flow.title">{{ flow.title }}</p><p class="secondary" *ngIf="flow.notes">{{ flow.notes }}</p>
+              <div class="card-actions"><button type="button" (click)="openGroupFlow(group.name, flow.id)">修改全組流程</button><button type="button" class="danger" (click)="deleteItem('groupFlow', flow.id)">刪除全組流程</button></div>
+            </div>
+            <p class="secondary" *ngIf="!groupFlows(group.name).length">尚無小組流程；儲存後會顯示在各成員的流程中。</p>
+          </div>
+          <div class="group-members">
+            <div class="group-member" *ngFor="let p of group.people; trackBy: trackById">
+              <div><strong>{{ p.name }}</strong> <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span><p class="secondary">{{ p.role }}</p></div>
+              <select [attr.aria-label]="p.name + '分配組別'" [ngModel]="p.group" (change)="changePersonGroup(p, $any($event.target).value); $any($event.target).value = p.group"><option value="">未分組</option><option *ngFor="let name of groupOptions" [value]="name">{{ name }}</option><option value="__custom">＋ 新增組別</option></select>
+            </div>
+          </div>
+        </article>
+      </div>
+      <div class="empty" *ngIf="!prepGroups.length">沒有符合的人員。</div>
+    </section>
+
+    <section *ngIf="prepTab === 'stages'" class="section">
+      <div class="section-head"><div><h2>人員／團體流程設定</h2><p>每人或每團可有多筆安排；設定階段、地點及站位，時間選填。</p></div></div>
+      <div class="filters"><input aria-label="搜尋流程人員" [(ngModel)]="scheduleSearch" placeholder="搜尋要安排的人員或組別"></div>
+      <div class="card-list">
+        <article class="card" *ngFor="let p of schedulePeople; trackBy: trackById">
+          <div class="card-top"><div><h3>{{ p.name }} <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span></h3><p class="secondary">{{ p.group || '未分組' }} · {{ p.role }}</p></div><button class="primary" type="button" (click)="openPersonStage(p.id)">＋ 流程</button></div>
+          <div class="personal-schedules">
+            <button type="button" class="wide-action" *ngIf="hasSkippedGroupFlows(p)" (click)="restoreGroupFlows(p)">重新套用已移除的小組流程</button>
+            <div class="schedule-item" *ngFor="let s of personStages(p.id); trackBy: trackById">
+              <span class="badge info" *ngIf="s.groupFlowId">{{ groupFlowName(s) }}流程{{ hasGroupOverride(s) ? ' · 個別調整' : ' · 自動套用' }}</span>
+              <div class="schedule-plan"><strong>{{ phaseLabel(s.phase) }} · {{ s.time || '不指定時間' }}</strong><span>{{ s.location || '地點未定' }}</span></div>
+              <p *ngIf="s.title">{{ s.title }}</p><p class="secondary" *ngIf="s.notes">{{ s.notes }}</p>
+              <div class="card-actions">
+                <button type="button" (click)="openEditor('stage', s.id)">{{ s.groupFlowId ? '個別調整' : '編輯' }}</button>
+                <button type="button" *ngIf="s.groupFlowId && hasGroupOverride(s)" (click)="resetGroupStage(s)">恢復小組設定</button>
+                <button type="button" class="danger" (click)="deleteItem('stage', s.id)">{{ s.groupFlowId ? '只移除此人' : '刪除' }}</button>
+              </div>
+            </div>
+            <p class="secondary" *ngIf="!personStages(p.id).length">尚無個人流程，點「＋ 流程」安排。</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section *ngIf="prepTab === 'locations'" class="section">
+      <div class="section-head"><div><h2>常用地點</h2><p>事中更新人員動向時可直接選擇。</p></div><button class="primary" type="button" (click)="openEditor('location')">＋ 新增</button></div>
+      <div class="card-list" *ngIf="data.locations.length; else emptyLocations"><div class="location-card" *ngFor="let l of data.locations; trackBy: trackById"><span>{{ l.name }}</span><button type="button" class="danger" [attr.aria-label]="'刪除' + l.name" (click)="deleteItem('location', l.id)">刪除</button></div></div>
+      <ng-template #emptyLocations><div class="empty">尚未設定地點，例如會場入口、舞台側、後台。</div></ng-template>
+    </section>
+
+    <section class="backup"><h2>資料備份</h2><p>{{ cloudSync ? '資料存於 Firebase，並可匯出 JSON 留存。' : '資料存於此瀏覽器；活動前請匯出一份備份。' }}</p><div class="backup-actions"><button type="button" (click)="exportData()">匯出 JSON</button><button type="button" (click)="fileInput.click()">匯入 JSON</button><input #fileInput type="file" accept=".json,application/json" hidden (change)="importData(fileInput.files?.[0]); fileInput.value = ''"></div></section>
+  </section>
+
+  <section *ngIf="syncState === 'ready' && mode === 'live'" aria-label="典禮進行">
+    <div class="live-focus"><div><small>場控名單</small><strong>{{ participantSummary(data.people) }}</strong></div><div><small>個人流程</small><strong>{{ data.stages.length }} 筆安排</strong></div></div>
+    <section class="transit-overview" aria-label="目前通行中人員"><div class="transit-overview-head"><strong>通行中 {{ participantSummary(inTransitPeople) }}</strong><button type="button" (click)="liveTab = 'transit'">查看全部</button></div><div class="transit-overview-list" *ngIf="inTransitPeople.length; else nobodyMoving"><button type="button" *ngFor="let p of inTransitPeople; trackBy: trackById" (click)="liveTab = 'transit'"><strong>{{ p.name }}</strong><span>{{ p.confirmedLocation || '位置未確認' }} → {{ p.destination }}</span><time>{{ liveTime(p.updatedAt) }}</time></button></div><ng-template #nobodyMoving><p class="secondary">目前沒有人在路上</p></ng-template></section>
+    <nav class="subnav live-subnav" aria-label="事中畫面"><button type="button" [class.active]="liveTab === 'people'" (click)="liveTab = 'people'">人員動向</button><button type="button" [class.active]="liveTab === 'transit'" (click)="liveTab = 'transit'">通行中 {{ participantSummary(inTransitPeople) }}</button><button type="button" [class.active]="liveTab === 'flow'" (click)="liveTab = 'flow'">個人流程</button></nav>
+
+    <section *ngIf="liveTab === 'people'" class="section" id="live-person-controls">
+      <div class="section-head"><div><h2>人員動向與點名</h2><p>預設未到；點名到場後，才會啟用站位與調度。</p></div></div>
+      <div class="filters live-search"><input aria-label="搜尋現場人員" [(ngModel)]="liveSearch" placeholder="搜尋姓名、職務、分會或組別"><select aria-label="篩選現場人員" [(ngModel)]="liveFilter"><option *ngFor="let filter of liveFilters" [value]="filter">{{ filter }}</option></select><select aria-label="依組別篩選人員" [(ngModel)]="liveGroupFilter"><option value="全部組別">全部組別</option><option value="未分組">未分組</option><option *ngFor="let group of groupOptions" [value]="group">{{ group }}</option></select></div>
+      <div class="card-list" *ngIf="livePeople.length; else emptyLivePeople">
+        <article class="card person-card" [id]="'live-person-' + p.id" tabindex="-1" [attr.aria-label]="p.name + '的人員動向'" [class.not-checked-in]="!isCheckedIn(p)" [class.focused-person]="focusedPersonId === p.id" [class.recent-update]="lastPersonChange?.id === p.id" *ngFor="let p of livePeople; trackBy: trackById">
+          <div class="card-top"><div><h3>{{ p.name }} <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span></h3><p class="secondary">{{ p.kind === 'delegation' ? '團體調度' : (p.role || '未填職務') }}</p></div><span class="badge" [ngClass]="statusClass(livePersonStatus(p))">{{ livePersonStatus(p) }}</span></div>
+          <ng-container *ngIf="isCheckedIn(p); else rollCallPerson">
+          <div class="person-facts"><div><span>所屬組別</span><strong>{{ p.group || '未分組' }}</strong></div><div><span>來自分會</span><strong>{{ p.branch || '未填' }}</strong></div><div><span>最後位置</span><strong>{{ personLocation(p) }}</strong></div><div *ngIf="p.status === '通行中'"><span>前往目的地</span><strong>{{ p.destination || '未指定' }}</strong></div><div><span>更新時間</span><time [attr.datetime]="p.updatedAt || null">{{ liveTime(p.updatedAt) }}</time></div></div>
+          <div class="next-schedule" *ngIf="nextPersonStage(p.id) as next"><span>下一筆安排</span><strong>{{ phaseLabel(next.phase) }} · {{ next.time ? next.time + ' · ' : '' }}{{ next.location }}</strong><p *ngIf="next.title">{{ next.title }}</p><button type="button" (click)="dispatchPersonStage(p, next)">前往 {{ next.location }}</button><button type="button" (click)="arrivePersonStage(p, next)">已抵達</button></div>
+          <div class="quick-destinations" *ngIf="quickLocations.length"><button type="button" *ngFor="let l of quickLocations; trackBy: trackById" (click)="quickMove(p, l.name)">前往 {{ l.name }}</button></div>
+          <div class="status-actions"><button type="button" (click)="updatePerson(p, '已到場')">到場</button><button type="button" (click)="updatePerson(p, '已就位')">就位</button><button type="button" (click)="updatePerson(p, '執行中')">執行</button><button type="button" (click)="updatePerson(p, '暫離')">暫離</button></div>
+          <div class="person-more"><label>調整組別<select [attr.aria-label]="p.name + '調整組別'" [ngModel]="p.group" (change)="changePersonGroup(p, $any($event.target).value); $any($event.target).value = p.group"><option value="">未分組</option><option *ngFor="let group of groupOptions" [value]="group">{{ group }}</option><option value="__custom">＋ 新增組別</option></select></label></div>
+          <div class="person-more"><label>其他目的地<select [attr.aria-label]="p.name + '前往其他地點'" (change)="quickMove(p, $any($event.target).value); $any($event.target).value = ''"><option value="">選擇</option><option *ngFor="let l of data.locations; trackBy: trackById" [value]="l.name">{{ l.name }}</option><option value="__custom">＋ 自訂地點</option></select></label><a *ngIf="p.phone" [href]="phoneHref(p.phone)">撥打電話</a></div>
+          <details class="attendance-more"><summary>點名紀錄</summary><p class="secondary">到場 {{ liveTime(p.checkedInAt) }}</p><button class="secondary-button" type="button" (click)="cancelCheckIn(p)" [attr.aria-label]="p.name + '撤銷點名'">撤銷點名，改回未到</button></details>
+          </ng-container>
+          <ng-template #rollCallPerson><p class="secondary">{{ p.group || '未分組' }}<span *ngIf="p.branch"> · {{ p.branch }}</span></p><button class="arrival-button" type="button" (click)="checkIn(p)" [attr.aria-label]="p.name + '點名到場'">點名到場</button></ng-template>
+        </article>
+      </div>
+      <ng-template #emptyLivePeople><div class="empty">沒有符合的人員。可回事前準備新增名單。</div></ng-template>
+    </section>
+
+    <section *ngIf="liveTab === 'transit'" class="section"><div class="section-head"><div><h2>通行中 {{ participantSummary(inTransitPeople) }}</h2><p>看清楚誰在路上；抵達後直接點「已抵達」。</p></div></div><div class="card-list" *ngIf="inTransitPeople.length; else emptyTransit"><article class="card transit-card" *ngFor="let p of inTransitPeople; trackBy: trackById"><div class="card-top"><div><h3>{{ p.name }} <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span></h3><p class="secondary">{{ p.kind === 'delegation' ? '團體調度' : (p.role || '未填職務') }} · {{ p.group || '未分組' }}<span *ngIf="p.branch"> · {{ p.branch }}</span></p></div><span class="badge warn">通行中</span></div><div class="transit-route"><span>{{ p.confirmedLocation || '位置未確認' }}</span><b aria-hidden="true">→</b><strong>{{ p.destination }}</strong></div><p class="transit-time">出發／更新 {{ liveTime(p.updatedAt) }}</p><button class="arrival-button" type="button" (click)="updatePerson(p, '已到場')">{{ p.name }}已抵達 {{ p.destination }}</button></article></div><ng-template #emptyTransit><div class="empty">目前沒有人在路上。可在人員動向卡片點「前往會場」或「前往二次會」。</div></ng-template></section>
+
+    <section *ngIf="liveTab === 'flow'" class="section">
+      <div class="section-head"><div><h2>每人的流程</h2><p>逐人查看安排；一按前往或抵達。</p></div></div>
+      <div class="filters live-search"><input aria-label="搜尋事中流程人員" [(ngModel)]="scheduleSearch" placeholder="搜尋姓名或組別"></div>
+      <div class="card-list"><article class="card" *ngFor="let p of schedulePeople; trackBy: trackById"><div class="card-top"><div><h3>{{ p.name }} <span class="badge info" *ngIf="p.kind === 'delegation'">{{ participantBadge(p) }}</span> <span class="badge info" *ngIf="p.ceremonyRole">{{ p.ceremonyRole }}</span></h3><p class="secondary">{{ p.group || '未分組' }} · {{ p.role }}</p></div><span class="badge" [ngClass]="statusClass(livePersonStatus(p))">{{ livePersonStatus(p) }}</span></div><button class="arrival-button" type="button" *ngIf="!isCheckedIn(p)" (click)="checkIn(p)" [attr.aria-label]="p.name + '點名到場'">點名到場</button><div class="personal-schedules"><div class="schedule-item" *ngFor="let s of personStages(p.id); trackBy: trackById"><div class="schedule-plan"><strong>{{ phaseLabel(s.phase) }} · {{ s.time || '不指定時間' }}</strong><span>{{ s.location }}</span></div><p *ngIf="s.title">{{ s.title }}</p><p class="secondary" *ngIf="s.notes">{{ s.notes }}</p><div class="status-actions"><button type="button" *ngIf="!s.endedAt" [disabled]="!isCheckedIn(p)" (click)="dispatchPersonStage(p, s)">前往 {{ s.location }}</button><button type="button" *ngIf="!s.endedAt" [disabled]="!isCheckedIn(p)" (click)="arrivePersonStage(p, s)">已抵達</button><span class="badge good" *ngIf="s.endedAt">已抵達 {{ liveTime(s.endedAt) }}</span></div><div class="check-list" *ngIf="s.checks.length"><label *ngFor="let c of s.checks; trackBy: trackById"><input type="checkbox" [disabled]="!isCheckedIn(p)" [ngModel]="c.done" (ngModelChange)="setCheck(s.id, c.id, $event)"><span>{{ c.text }}</span></label></div></div><p class="secondary" *ngIf="!personStages(p.id).length">尚未安排個人流程。</p></div></article></div>
+    </section>
+  </section>
+
+  <div class="undo-bar" *ngIf="syncState === 'ready' && lastPersonChange as last"><span>已更新 {{ personName(last.id) }}</span><button type="button" (click)="undoPerson()">復原</button></div>
+  <nav class="mode-nav" *ngIf="syncState === 'ready'" aria-label="工作模式"><button type="button" [class.active]="mode === 'prep'" (click)="setMode('prep')">事前準備</button><button type="button" [class.active]="mode === 'live'" (click)="setMode('live')">事中調度</button></nav>
+
+  <div class="modal-backdrop" *ngIf="accountPanelOpen" (click)="accountPanelOpen = false">
+    <section class="modal account-modal" role="dialog" aria-modal="true" aria-label="帳號代碼" (click)="$event.stopPropagation()">
+      <div class="modal-head"><h2>帳號代碼</h2><button type="button" (click)="accountPanelOpen = false" aria-label="關閉">×</button></div>
+      <p>另一台裝置貼上相同代碼，即可開啟同一份場控資料。</p>
+      <input class="account-code" [value]="accountCode" readonly aria-label="目前帳號代碼" (click)="$any($event.target).select()">
+      <div class="access-actions account-actions"><button class="primary" type="button" (click)="shareAccountCode()">分享代碼</button><button type="button" (click)="copyAccountCode()">複製代碼</button></div>
+      <p class="account-warning">知道代碼的人可以查看與修改資料，請只分享給需要操作的人。</p>
+      <label class="account-switch">切換到已有帳號<input type="text" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" [(ngModel)]="accountInput" placeholder="貼上帳號代碼"></label>
+      <button class="wide-action" type="button" (click)="joinAccount()">切換帳號</button>
+      <button class="wide-action" type="button" (click)="createAccount()">建立另一個帳號</button>
+    </section>
+  </div>
+
+  <div class="modal-backdrop" *ngIf="editorType" (click)="closeEditor()">
+    <section class="modal" role="dialog" aria-modal="true" aria-label="編輯資料" (click)="$event.stopPropagation()">
+      <div class="modal-head"><h2>{{ editorType === 'person' ? (editingId ? (personDraft.kind === 'delegation' ? '編輯團體' : '編輯人員') : (personDraft.kind === 'delegation' ? '新增團體' : '新增人員')) : editorType === 'bulk' ? '批次加入名單' : editorType === 'contact' ? (editingId ? '編輯聯絡事項' : '新增聯絡事項') : editorType === 'groupFlow' ? (editingId ? '修改小組流程' : '新增小組流程') : editorType === 'stage' ? (editingId ? '編輯人員／團體流程' : '新增人員／團體流程') : editorType === 'phases' ? '設定流程階段' : '新增常用地點' }}</h2><button type="button" (click)="closeEditor()" aria-label="關閉">×</button></div>
+      <div class="modal-notice" *ngIf="notice" role="alert">{{ notice }}</div>
+      <div class="form-fields" *ngIf="editorType === 'person'">
+        <label>類型<select [(ngModel)]="personDraft.kind"><option value="person">個人</option><option value="delegation">團體</option></select></label>
+        <label>{{ personDraft.kind === 'delegation' ? '團體名稱 *' : '姓名 *' }}<input [(ngModel)]="personDraft.name" [placeholder]="personDraft.kind === 'delegation' ? '例如：桃園分會、新竹女分會' : '姓名'" autofocus></label>
+        <label *ngIf="personDraft.kind === 'delegation'">團體人數（選填）<input type="number" inputmode="numeric" min="1" step="1" [(ngModel)]="personDraft.memberCount" placeholder="未確定可留空"></label>
+        <p class="secondary" *ngIf="personDraft.kind === 'delegation'">一個圓圈代表整個團體，可一起設定流程、拖曳調度與記錄動向。</p>
+        <label *ngIf="personDraft.kind === 'person'">原職務<input [(ngModel)]="personDraft.role"></label>
+        <label *ngIf="personDraft.kind === 'person'">典禮角色<select [(ngModel)]="personDraft.ceremonyRole"><option value="">未指定</option><option>組長</option><option>組員</option><option>總幹事</option><option>副總幹事</option></select></label>
+        <ng-template #participantExtraFields>
+          <label>調度組別<input [(ngModel)]="personDraft.group" placeholder="例如：接待組、來賓團體"></label>
+          <label>來自分會<input [(ngModel)]="personDraft.branch" placeholder="例如：某某分會"></label>
+          <label>{{ personDraft.kind === 'delegation' ? '團體聯絡電話' : '電話' }}<input type="tel" [(ngModel)]="personDraft.phone"></label>
+        </ng-template>
+        <ng-container *ngIf="personDraft.kind === 'person'" [ngTemplateOutlet]="participantExtraFields"></ng-container>
+        <details *ngIf="personDraft.kind === 'delegation'"><summary>其他資料（選填）</summary><div class="form-fields"><ng-container [ngTemplateOutlet]="participantExtraFields"></ng-container></div></details>
+      </div>
+      <div class="form-fields" *ngIf="editorType === 'bulk'">
+        <label>加入類型<select [(ngModel)]="bulkKind"><option value="person">個人</option><option value="delegation">團體</option></select></label>
+        <label>{{ bulkKind === 'delegation' ? '一行一個團體' : '一行一位人員' }}<textarea rows="9" [(ngModel)]="bulkText" [placeholder]="bulkKind === 'delegation' ? '桃園分會\n新竹女分會\n團體名稱, 人數, 電話' : '姓名, 職務, 組別, 分會, 電話' "></textarea></label>
+        <small *ngIf="bulkKind === 'delegation'">只貼團體名稱即可；人數與電話選填，可用逗號或 Tab 分隔。未確認人數請留空。</small>
+        <small *ngIf="bulkKind === 'person'">只有姓名也可以；可用逗號或 Tab 分隔。舊格式「姓名、職務、電話」仍可使用。</small>
+      </div>
+      <div class="form-fields" *ngIf="editorType === 'contact'"><label>類別<select [(ngModel)]="contactDraft.category"><option *ngFor="let category of categories" [value]="category">{{ category }}</option></select></label><label>項目 *<input [(ngModel)]="contactDraft.title" autofocus></label><label>聯絡對象<input [(ngModel)]="contactDraft.contactName"></label><label>電話／聯絡方式<input [(ngModel)]="contactDraft.contactInfo"></label><label>要確認的事<textarea [(ngModel)]="contactDraft.question"></textarea></label><label>預計追蹤日期<input type="date" [(ngModel)]="contactDraft.due"></label><label>狀態<select [(ngModel)]="contactDraft.status"><option *ngFor="let status of contactStatuses" [value]="status">{{ status }}</option></select></label><label>關聯流程<select [(ngModel)]="contactDraft.stageId"><option value="">不指定</option><option *ngFor="let s of data.stages; trackBy: trackById" [value]="s.id">{{ stageName(s.id) }}</option></select></label><label>確認結果與備註<textarea [(ngModel)]="contactDraft.result"></textarea></label></div>
+      <div class="form-fields" *ngIf="editorType === 'stage' || editorType === 'groupFlow'">
+        <ng-container *ngIf="editorType === 'groupFlow'">
+          <label>組別 *<select aria-label="設定小組流程的組別" [(ngModel)]="groupFlowDraftGroup" [disabled]="!!editingId"><option value="">選擇組別</option><option *ngFor="let group of groupOptions" [value]="group">{{ group }}</option></select></label>
+          <p class="secondary" role="status">自動套用到 {{ participantSummary(groupFlowMembers) }}，之後加入該組也會帶入。個別調整過的欄位會保留。</p>
+          <div class="card-actions"><span class="badge" *ngFor="let person of groupFlowMembers; trackBy: trackById">{{ person.name }}</span></div>
+        </ng-container>
+        <label *ngIf="editorType === 'stage' && !editingGroupStage">人員／團體 *<select [ngModel]="stageDraft.personIds[0] || ''" (ngModelChange)="stageDraft.personIds = [$event]"><option value="">選擇人員或團體</option><option *ngFor="let p of data.people; trackBy: trackById" [value]="p.id">{{ p.name }}{{ p.kind === 'delegation' ? '（團體）' : '' }} · {{ p.group || p.ceremonyRole || '未分組' }}</option></select></label>
+        <p *ngIf="editingGroupStage">{{ personName(stageDraft.personIds[0]) }} · {{ groupFlowName(editingGroupStage!) }}流程<br><small>只修改此人的安排；變更過的欄位會保留，其餘繼續跟隨小組。</small></p>
+        <label>流程階段／典禮流程 *<select aria-label="選擇流程項目" [(ngModel)]="stageDraft.phase"><option *ngFor="let phase of editablePhases" [value]="phase">{{ phaseLabel(phase) }}</option></select></label>
+        <details><summary>{{ stageDraft.time ? '時間：' + stageDraft.time + '（選填）' : '時間（選填）' }}</summary><label>應到時間<input type="time" [(ngModel)]="stageDraft.time"></label>
+        </details><label>應到地點 *<input [(ngModel)]="stageDraft.location" list="ceremony-stage-locations" placeholder="選擇或輸入地點"></label>
+        <datalist id="ceremony-stage-locations"><option *ngFor="let l of data.locations; trackBy: trackById" [value]="l.name"></option></datalist><label>要做的事（選填）<input [(ngModel)]="stageDraft.title" placeholder="例如：接待來賓，可留空"></label>
+        <div class="form-group" *ngIf="editorType === 'stage'"><strong>{{ stageDraft.location || '場地' }}的站位</strong><p class="secondary">拖曳圓圈或點格線指定站位；未指定時會自動排列。</p><app-ceremony-position-picker [location]="stageDraft.location" [name]="personName(stageDraft.personIds[0])" [positionX]="stageDraft.positionX" [positionY]="stageDraft.positionY" (positionChange)="stageDraft.positionX = $event.positionX; stageDraft.positionY = $event.positionY"></app-ceremony-position-picker><div class="position-sliders" *ngIf="stageDraft.positionX !== null"><label>左右<input type="range" min="0" max="100" [(ngModel)]="stageDraft.positionX"></label>
+        <label>前後<input type="range" min="0" max="100" [(ngModel)]="stageDraft.positionY"></label>
+        </div><button type="button" (click)="stageDraft.positionX = null; stageDraft.positionY = null">改回自動站位</button></div><p class="secondary" *ngIf="editorType === 'groupFlow'">組員圓圈會自動排列；可在走位畫面拖曳每人的站位。</p><label>備註<textarea [(ngModel)]="stageDraft.notes"></textarea></label>
+        <label>檢查事項<textarea [(ngModel)]="stageDraft.checksText" rows="3"></textarea><small>每行一項。</small></label>
+        </div>
+      <div class="form-fields" *ngIf="editorType === 'phases'"><label>流程階段（每行一個）<textarea rows="7" [(ngModel)]="phaseDraftText"></textarea><small>順序就是走位播放順序。典禮項目以「典禮流程：」開頭；二次會、三次會等聚會前會自動加入「路上」。</small></label></div>
+      <div class="form-fields" *ngIf="editorType === 'location'"><label>地點名稱 *<input [(ngModel)]="locationDraft" autofocus></label></div>
+      <div class="modal-actions"><button type="button" (click)="closeEditor()">取消</button><button type="button" class="primary" (click)="saveEditor()">{{ editorType === 'groupFlow' ? '儲存並套用全組' : '儲存' }}</button></div>
+    </section>
+  </div>
+</main>

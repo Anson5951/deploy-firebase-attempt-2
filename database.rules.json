@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "yeahShares": {
+      "v1": {
+        "$id": {
+          ".read": "$id.matches(/^[A-Za-z0-9_-]{10}$/)"
+        }
+      }
+    },
+    "ceremonyControl": {
+      "v1": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.hasChild('version') && newData.child('version').val() === 1"
+        }
+      },
+      "v2": {
+        "$code": {
+          ".read": "auth != null && $code.matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)",
+          ".write": "auth != null && $code.matches(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)",
+          ".validate": "newData.hasChild('version') && newData.child('version').val() === 1"
+        }
+      }
+    }
+  }
+}

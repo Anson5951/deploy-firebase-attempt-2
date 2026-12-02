@@ -1,0 +1,37 @@
+<section class="movement">
+  <header><div><h2>{{ isLive ? '現場人員站位' : '人員走位' }}</h2><p>{{ isLive ? '拖曳圓圈更新位置與狀態' : '依個人流程設定站位' }}</p></div><span class="preview-label">{{ isLive ? '即時調度' : '排程預覽' }}</span></header>
+  <div class="mode-switch" *ngIf="mode === 'live'" aria-label="站位畫面模式">
+    <button type="button" [class.selected]="view === 'live'" [attr.aria-pressed]="view === 'live'" (click)="setView('live')">現場動向</button>
+    <button type="button" [class.selected]="view === 'preview'" [attr.aria-pressed]="view === 'preview'" (click)="setView('preview')">排程預覽</button>
+  </div>
+  <nav class="phase-track" *ngIf="!isLive" aria-label="走位流程階段"><button type="button" *ngFor="let phase of timelinePhases; let last = last" [class.selected]="timelinePhaseSelected(phase)" [attr.aria-pressed]="timelinePhaseSelected(phase)" [attr.title]="phaseLabel(phase)" (click)="selectTimelinePhase(phase)">{{ phaseLabel(phase) }}<span class="phase-arrow" *ngIf="!last" aria-hidden="true">›</span></button></nav>
+  <section class="ceremony-steps" *ngIf="!isLive && isCeremonyPhase(selectedPhase)" aria-label="典禮流程項目">
+    <div class="ceremony-step-head"><strong>典禮流程</strong><span>{{ ceremonyIndex + 1 }}／{{ ceremonyPhases.length }} 項</span></div>
+    <div class="ceremony-step-controls">
+      <button type="button" aria-label="上一項典禮流程" [disabled]="ceremonyIndex <= 0" (click)="stepCeremony(-1)">‹</button>
+      <select aria-label="選擇典禮流程項目" [ngModel]="selectedPhase" (ngModelChange)="selectPhase($event)"><option *ngFor="let phase of ceremonyPhases" [value]="phase">{{ phaseLabel(phase) }}</option></select>
+      <button type="button" aria-label="下一項典禮流程" [disabled]="ceremonyIndex >= ceremonyPhases.length - 1" (click)="stepCeremony(1)">›</button>
+    </div>
+  </section>
+  <div class="view-mode" aria-label="走位觀看範圍"><button type="button" [class.selected]="scope === 'person'" (click)="scope = 'person'; changeScope()">個人</button><button type="button" [class.selected]="scope === 'group'" (click)="scope = 'group'; changeScope()">小組</button><button type="button" [class.selected]="scope === 'delegation'" (click)="scope = 'delegation'; changeScope()">團體</button><button type="button" [class.selected]="scope === 'all'" (click)="scope = 'all'; changeScope()">全體</button></div>
+  <select *ngIf="scope === 'person'" aria-label="選擇走位人員" [(ngModel)]="personId" (ngModelChange)="changeScope()"><option *ngFor="let p of availablePeople; trackBy: trackById" [value]="p.id">{{ p.name }}{{ p.kind === 'delegation' ? '（團體）' : '' }} · {{ p.group || p.ceremonyRole || '未分組' }}</option></select>
+  <select *ngIf="scope === 'group'" aria-label="選擇走位小組" [(ngModel)]="group" (ngModelChange)="changeScope()"><option *ngFor="let name of groups" [value]="name">{{ name }}</option><option value="">統籌／未分組</option></select>
+  <p class="help" *ngIf="scope === 'delegation' && !people.length">{{ isLive ? '目前沒有已點名到場的團體。' : '尚無團體，點上方「＋ 團體」新增分會或其他團體。' }}</p>
+  <p class="help" *ngIf="isLive && !availablePeople.length">尚未點名到場。點上方「點名未到」，為人員點名後才會顯示圓圈。</p>
+  <div class="time-track" *ngIf="!isLive && times.length"><button type="button" *ngFor="let time of times" [class.selected]="time === selectedTime" (click)="pause(); selectedTime = time">{{ time }}</button></div>
+  <div class="board-scroll" #boardScroll>
+    <div class="formation" #formation [class.drag-active]="drag?.moved" [style.min-width.px]="zones.length * 100" [style.height.px]="boardHeight" [attr.aria-label]="isLive ? '現場人員站位畫面' : '人員站位畫面'">
+      <div class="venue" *ngFor="let zone of zones; let i = index" [class.road]="zone === '路上'" [class.drop-target]="dropPoint?.location === zone" [style.left.%]="i / zones.length * 100" [style.width.%]="100 / zones.length" [style.height.px]="zoneHeight"><strong>{{ zone }}</strong><small *ngIf="isLive && zone === '路上'">前往下一站</small><app-ceremony-venue-landmarks *ngIf="zone === '會場'" [compact]="true"></app-ceremony-venue-landmarks></div>
+      <div class="origin" aria-hidden="true">＋</div><div class="unplaced-label" [style.top.px]="zoneHeight + 5">{{ isLive ? '位置待確認' : '未安排站位' }} {{ unplacedCount }} 個圓圈</div>
+      <button class="person-dot" type="button" *ngFor="let marker of markers; trackBy: trackById" [class.chosen]="selectedMarkerId === marker.id" [class.delegation-dot]="marker.kind === 'delegation'" [class.draggable]="canDrag" [class.dragging]="drag?.personId === marker.id && drag?.moved" [style.left.%]="marker.left" [style.top.px]="marker.top" [style.--dot-color]="marker.color" [attr.aria-label]="(marker.kind === 'delegation' ? '團體，' : '') + marker.name + '，' + (marker.position.location || '未安排') + '，' + marker.position.title + (mode === 'live' ? '，輕點查看人員動向' : '') + (canDrag ? '，可拖曳' : '')" (click)="selectMarker(marker.id, $event)" (pointerdown)="startDrag($event, marker)" (pointermove)="moveDrag($event)" (pointerup)="endDrag($event)" (pointercancel)="endDrag($event, true)" (lostpointercapture)="endDrag($event, true)"><span>{{ marker.kind === 'delegation' ? '團' : marker.number }}</span><b>{{ marker.name }}</b><small *ngIf="marker.status || marker.memberCount">{{ marker.memberCount ? marker.memberCount + (marker.status ? '人 · ' : '人') : '' }}{{ marker.status }}</small></button>
+    </div>
+  </div>
+  <p class="drag-cue" *ngIf="dragCue" role="status">{{ dragCue }}</p>
+  <p class="marker-detail" *ngIf="markerDetail" role="status">{{ markerDetail }}</p>
+  <ng-container *ngIf="!isLive">
+    <div class="playback"><button type="button" (click)="goFrame(frameIndex - 1)" [disabled]="frameIndex === 0" aria-label="上一個走位">‹</button><button class="play" type="button" (click)="togglePlay()">{{ playing ? 'Ⅱ 暫停' : '▶ 播放走位' }}</button><button type="button" (click)="goFrame(frameIndex + 1)" [disabled]="frameIndex >= frames.length - 1" aria-label="下一個走位">›</button></div>
+    <input class="scrubber" type="range" aria-label="走位播放進度" [min]="0" [max]="frames.length - 1" [value]="frameIndex" (input)="goFrame(+$any($event.target).value)">
+  </ng-container>
+  <p class="help">{{ isLive ? '輕點圓圈查看該人的動向卡片。拖到路上：通行中，目的地沿用下一站。拖進場地：已到場。同場地換站位：已就位。' : mode === 'prep' ? '拖曳圓圈設定目前階段的站位；路上由下一站流程自動產生。' : '切換現場動向，可拖曳更新實際位置。' }}</p>
+  <p class="help" *ngIf="!isLive">{{ phaseLabel(selectedPhase) }} {{ selectedTime }} · {{ people.length }} 個圓圈</p>
+</section>
