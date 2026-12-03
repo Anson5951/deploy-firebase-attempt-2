@@ -39,7 +39,13 @@ export async function identifySnapshot(snapshot) {
     }
 
     const { activeIndex } = data;
-    const tabs = data.tabs.map(({ layout, videoUrls }) => ({ layout, videoUrls }));
+    const tabs = data.tabs.map(({ layout, videoUrls, name }, index) => {
+        const tab = { layout, videoUrls };
+        const normalizedName = typeof name === 'string' ? name.trim() : '';
+        // Keep the original fingerprint when the reader can reconstruct the default name.
+        if (normalizedName && normalizedName !== `分頁 ${index + 1}`) tab.name = normalizedName;
+        return tab;
+    });
     const active = tabs[activeIndex];
     const prefix = active.videoUrls.slice(0, slotCounts.get(active.layout))
         .map(url => url ? videoId(url).slice(0, 3) : '').join('') || '0';

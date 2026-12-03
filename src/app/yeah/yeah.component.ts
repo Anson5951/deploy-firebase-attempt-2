@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { CdkMenuModule } from '@angular/cdk/menu';
 import { Component, HostListener, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
@@ -18,6 +19,7 @@ const layouts = {
 type Layout = keyof typeof layouts;
 
 interface VideoTab {
+    name: string;
     layout: Layout;
     videoUrls: (string | null)[];
 }
@@ -27,15 +29,24 @@ interface SavedTabs {
     tabs: VideoTab[];
 }
 
+function defaultTabName(index: number): string {
+    return `分頁 ${index + 1}`;
+}
+
+function newTab(name = defaultTabName(0), videoUrls: VideoTab['videoUrls'] = [null, null, null, null]): VideoTab {
+    return { name, layout: 'quarter', videoUrls };
+}
+
 @Component({
     selector: 'app-yeah',
     templateUrl: './yeah.component.html',
     styleUrls: ['./yeah.component.css'],
     standalone: true,
-    imports: [CommonModule, YoutubeComponent]
+    imports: [CommonModule, CdkMenuModule, YoutubeComponent]
 })
 export class YeahComponent {
     private readonly shareService = inject(YeahShareService);
+    private shareVersion = 0;
     readonly layouts = layouts;
     readonly layoutOptions = Object.keys(layouts) as Layout[];
     layoutSelectorVisible = false;
@@ -84,19 +95,43 @@ export class YeahComponent {
     }
 
     addTab(): void {
-        this.state.tabs.push({ layout: 'quarter', videoUrls: [null, null, null, null] });
+        const names = new Set(this.state.tabs.map(tab => tab.name));
+        let number = this.state.tabs.length;
+        while (names.has(defaultTabName(number))) number++;
+        this.state.tabs.push(newTab(defaultTabName(number)));
         this.selectTab(this.state.tabs.length - 1);
     }
 
     selectTab(index: number): void {
-        this.state.activeIndex = index;
         this.layoutSelectorVisible = false;
+        if (index === this.state.activeIndex) return;
+        this.state.activeIndex = index;
+        this.saveTabs();
+    }
+
+    renameTab(tab: VideoTab): void {
+        const name = prompt('輸入新的分頁名稱', tab.name)?.trim();
+        if (!name || name === tab.name) return;
+        tab.name = name;
+        this.saveTabs();
+    }
+
+    deleteTab(tab: VideoTab): void {
+        const index = this.state.tabs.indexOf(tab);
+        if (index === -1 || !confirm(`確定刪除「${tab.name}」？該分頁的版面與影片會一併移除。`)) return;
+
+        if (tab === this.activeTab) this.layoutSelectorVisible = false;
+        this.state.tabs.splice(index, 1);
+        if (this.state.tabs.length === 0) this.state.tabs.push(newTab());
+        if (index < this.state.activeIndex) this.state.activeIndex--;
+        this.state.activeIndex = Math.min(this.state.activeIndex, this.state.tabs.length - 1);
         this.saveTabs();
     }
 
     selectLayout(layout: Layout): void {
-        this.activeTab.layout = layout;
         this.layoutSelectorVisible = false;
+        if (this.activeTab.layout === layout) return;
+        this.activeTab.layout = layout;
         this.saveTabs();
     }
 
@@ -106,24 +141,27 @@ export class YeahComponent {
     }
 
     async createShareLink(): Promise<void> {
-        if (this.sharing) return;
+        if (this.sharing || this.sharedView) return;
         this.sharing = true;
         this.closeShareLink();
+        const version = this.shareVersion;
         try {
             const id = await this.shareService.create(JSON.stringify(this.state));
+            if (version !== this.shareVersion) return;
             const url = new URL(location.href);
             url.search = '';
             url.hash = '';
             url.searchParams.set('id', id);
             this.shareUrl = url.href;
         } catch {
-            this.shareMessage = '無法產生分享連結，請稍後再試。';
+            if (version === this.shareVersion) this.shareMessage = '無法產生分享連結，請稍後再試。';
         } finally {
             this.sharing = false;
         }
     }
 
     closeShareLink(): void {
+        this.shareVersion++;
         this.shareUrl = '';
         this.shareMessage = '';
     }
@@ -161,6 +199,10 @@ export class YeahComponent {
                 if (!Number.isInteger(saved.activeIndex) || !saved.tabs[saved.activeIndex]) {
                     saved.activeIndex = 0;
                 }
+                saved.tabs.forEach((tab, index) => {
+                    const name = typeof tab.name === 'string' ? tab.name.trim() : '';
+                    tab.name = name || defaultTabName(index);
+                });
                 return saved;
             }
         } catch {
@@ -185,11 +227,12 @@ export class YeahComponent {
                 return null;
             }
         });
-        return { activeIndex: 0, tabs: [{ layout: 'quarter', videoUrls }] };
+        return { activeIndex: 0, tabs: [newTab(undefined, videoUrls)] };
     }
 
     private saveTabs(): void {
         if (this.sharedView) return;
+        this.closeShareLink();
         try {
             localStorage.setItem(storageKey, JSON.stringify(this.state));
             this.storageFailed = false;
