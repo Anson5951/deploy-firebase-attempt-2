@@ -3,9 +3,10 @@
 <ng-template #player>
     <div class="toolbar">
         <div class="tabs" role="group" aria-label="影片分頁">
-            <button type="button" *ngFor="let tab of state.tabs; let index = index"
-                [attr.aria-pressed]="index === state.activeIndex" (click)="selectTab(index)">
-                分頁 {{ index + 1 }}
+            <button type="button" class="video-tab" *ngFor="let tab of state.tabs; let index = index"
+                [title]="tab.name" [attr.aria-pressed]="index === state.activeIndex" (click)="selectTab(index)"
+                [cdkContextMenuTriggerFor]="tabContextMenu" [cdkContextMenuTriggerData]="{ tab: tab }">
+                {{ tab.name }}
             </button>
             <button type="button" class="add-tab" (click)="addTab()">＋ 新增分頁</button>
         </div>
@@ -18,6 +19,13 @@
             </button>
         </div>
     </div>
+
+    <ng-template #tabContextMenu let-tab="tab">
+        <div cdkMenu class="tab-context-menu" [attr.aria-label]="tab.name + '的分頁選單'">
+            <button type="button" cdkMenuItem (cdkMenuItemTriggered)="renameTab(tab)">重新命名</button>
+            <button type="button" cdkMenuItem class="delete-tab" (cdkMenuItemTriggered)="deleteTab(tab)">刪除</button>
+        </div>
+    </ng-template>
 
     <div *ngIf="shareUrl" class="share-link">
         <input #shareInput type="text" readonly aria-label="分享連結" [value]="shareUrl" (click)="shareInput.select()">
