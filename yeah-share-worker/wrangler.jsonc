@@ -5,7 +5,7 @@
   "preview_urls": false,
   "vars": {
     "FIREBASE_PROJECT_ID": "test-for-firebase-845ca",
-    "SITE_ORIGINS": "https://test-for-firebase-845ca.web.app,https://test-for-firebase-845ca.firebaseapp.com"
+    "SITE_ORIGINS": "https://test-for-firebase-845ca.web.app,https://test-for-firebase-845ca.firebaseapp.com,https://anson-wonderland.com"
   },
   "d1_databases": [
     {

@@ -1,6 +1,30 @@
 <p *ngIf="viewMessage; else player" class="share-message" role="status">{{ viewMessage }}</p>
 
 <ng-template #player>
+    <ng-container *ngIf="!sharedView; then editorControls"></ng-container>
+
+    <div class="video-panel">
+        <div *ngIf="!sharedView" class="layout-selector" id="yeah-layout-options" role="group" aria-label="選擇版面"
+            [hidden]="!layoutSelectorVisible">
+            <button type="button" class="layout-option" *ngFor="let layout of layoutOptions"
+                [attr.aria-pressed]="activeTab.layout === layout" (click)="selectLayout(layout)">
+                <span [class]="'layout-preview ' + layout" aria-hidden="true">
+                    <span *ngFor="let slot of layouts[layout].slots"></span>
+                </span>
+                {{ layouts[layout].label }}
+            </button>
+        </div>
+
+        <div *ngFor="let tab of [activeTab]" [class]="'video-container ' + tab.layout">
+            <app-youtube *ngFor="let slot of layouts[tab.layout].slots"
+                [exitKey]="slot.toString()" [videoUrl]="tab.videoUrls[slot - 1]"
+                (videoUrlChange)="saveVideoUrl(tab, slot, $event)">
+            </app-youtube>
+        </div>
+    </div>
+</ng-template>
+
+<ng-template #editorControls>
     <div class="toolbar">
         <div class="tabs" role="group" aria-label="影片分頁">
             <button type="button" class="video-tab" *ngFor="let tab of state.tabs; let index = index"
@@ -11,7 +35,7 @@
             <button type="button" class="add-tab" (click)="addTab()">＋ 新增分頁</button>
         </div>
         <div class="toolbar-actions">
-            <button *ngIf="!sharedView" type="button" class="create-share" [disabled]="sharing"
+            <button type="button" class="create-share" [disabled]="sharing"
                 (click)="createShareLink()">{{ sharing ? '正在產生…' : '產生短連結' }}</button>
             <button type="button" aria-controls="yeah-layout-options" [attr.aria-expanded]="layoutSelectorVisible"
                 (click)="layoutSelectorVisible = !layoutSelectorVisible">
@@ -33,25 +57,5 @@
         <button type="button" aria-label="關閉短連結區塊" (click)="closeShareLink()">關閉</button>
     </div>
     <p *ngIf="shareMessage" class="share-message" role="status">{{ shareMessage }}</p>
-    <p *ngIf="storageFailed && !sharedView" class="storage-error" role="status">瀏覽器無法儲存這次的變更。</p>
-
-    <div class="video-panel">
-        <div class="layout-selector" id="yeah-layout-options" role="group" aria-label="選擇版面"
-            [hidden]="!layoutSelectorVisible">
-            <button type="button" class="layout-option" *ngFor="let layout of layoutOptions"
-                [attr.aria-pressed]="activeTab.layout === layout" (click)="selectLayout(layout)">
-                <span [class]="'layout-preview ' + layout" aria-hidden="true">
-                    <span *ngFor="let slot of layouts[layout].slots"></span>
-                </span>
-                {{ layouts[layout].label }}
-            </button>
-        </div>
-
-        <div *ngFor="let tab of [activeTab]" [class]="'video-container ' + tab.layout">
-            <app-youtube *ngFor="let slot of layouts[tab.layout].slots"
-                [exitKey]="slot.toString()" [videoUrl]="tab.videoUrls[slot - 1]"
-                (videoUrlChange)="saveVideoUrl(tab, slot, $event)">
-            </app-youtube>
-        </div>
-    </div>
+    <p *ngIf="storageFailed" class="storage-error" role="status">瀏覽器無法儲存這次的變更。</p>
 </ng-template>

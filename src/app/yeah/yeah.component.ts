@@ -180,6 +180,7 @@ export class YeahComponent {
 
     @HostListener('window:keydown', ['$event'])
     handleKeyDown(event: KeyboardEvent): void {
+        if (this.sharedView) return;
         if (event.key === '`' && !(event.target instanceof HTMLInputElement)) {
             this.layoutSelectorVisible = !this.layoutSelectorVisible;
         } else if (event.key === 'Escape') {
